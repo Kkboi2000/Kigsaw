@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kigsaw</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            height: 100vh;
+            margin: 0;
+            background-color: #1a1a1a; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            padding-top: 15px;
+        }
+
+        #ui-box {
+            background-image: url('title.webp');
+            background-size: cover;
+            background-position: center;
+            
+            width: 288px; 
+            padding: 40px 20px; 
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+            text-align: center;
+            margin-bottom: 25px;
+            z-index: 2000;
+            position: relative;
+            border: 1px solid rgba(255,255,255,0.2);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #ui-box::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.2);
+            z-index: 0;
+        }
+
+        /* Pushed down further (80px) for an extra line of space */
+        #timer {
+            position: relative;
+            z-index: 1;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 18px;
+            color: #fff;
+            background: rgba(0,0,0,0.6);
+            padding: 4px 12px;
+            border-radius: 10px;
+            display: inline-block;
+            margin-top: 80px; 
+        }
+
+        #status { 
+            position: relative;
+            z-index: 1;
+            color: #ffffff; 
+            margin: 15px 0 10px 0; 
+            font-size: 22px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+        }
+
+        #puzzle-container {
+            position: relative;
+            width: 296px;
+            height: 296px;
+            border: 3px solid #333;
+            background-color: rgba(255,255,255,0.05);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            border-radius: 4px;
+        }
+
+        .piece {
+            width: 74px;
+            height: 74px;
+            background-image: url('puzzle.webp');
+            background-size: 296px 296px;
+            position: absolute;
+            cursor: grab;
+            touch-action: none;
+            box-shadow: 2px 4px 10px rgba(0,0,0,0.5);
+            z-index: 10;
+            border-radius: 2px;
+            transition: transform 0.1s ease;
+        }
+
+        .piece:active {
+            transform: scale(1.05);
+        }
+
+        @keyframes snapFlash {
+            0% { box-shadow: 0 0 0px #fff; }
+            50% { box-shadow: 0 0 20px #fff; }
+            100% { box-shadow: none; }
+        }
+
+        .piece.snapped {
+            cursor: default;
+            box-shadow: none;
+            z-index: 1;
+            animation: snapFlash 0.6s ease-out;
+            transform: scale(1) !important;
+            border-radius: 0;
+        }
+
+        .piece.win-state {
+            box-shadow: none !important;
+            border: none !important;
+            outline: none !important;
+            transition: all 0.5s ease;
+        }
+
+        #btn-again {
+            position: relative;
+            z-index: 1;
+            margin-top: 5px;
+            padding: 10px 30px;
+            font-size: 14px;
+            font-weight: bold;
+            background-color: #fff;
+            color: #000;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            display: none;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        #btn-again:hover { 
+            background-color: #ddd;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-box">
+        <div id="timer">0.0s</div>
+        <h2 id="status">Ready?</h2>
+        <button id="btn-again" onclick="initGame()">Play Again</button>
+    </div>
+
+    <div id="puzzle-container"></div>
+
+    <script>
+        const container = document.getElementById('puzzle-container');
+        const statusText = document.getElementById('status');
+        const timerText = document.getElementById('timer');
+        const againBtn = document.getElementById('btn-again');
+        
+        const GRID_SIZE = 4; 
+        const PIECE_SIZE = 74; 
+        const SNAP_THRESHOLD = 20; 
+        
+        let pieces = [];
+        let startTime;
+        let timerInterval;
+        let gameActive = false;
+
+        function startTimer() {
+            startTime = Date.now();
+            timerInterval = setInterval(() => {
+                const elapsed = (Date.now() - startTime) / 1000;
+                timerText.innerText = `${elapsed.toFixed(1)}s`;
+            }, 100);
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+        }
+
+        function initGame() {
+            container.innerHTML = '';
+            againBtn.style.display = 'none';
+            statusText.innerText = "Solve it!";
+            statusText.style.color = "#fff";
+            timerText.innerText = "0.0s";
+            pieces = [];
+            gameActive = false;
+            stopTimer();
+
+            const uiBoxRect = document.getElementById('ui-box').getBoundingClientRect();
+
+            for (let i = 0; i < 16; i++) {
+                const piece = document.createElement('div');
+                piece.classList.add('piece');
+                
+                const col = i % GRID_SIZE;
+                const row = Math.floor(i / GRID_SIZE);
+                const targetX = col * PIECE_SIZE;
+                const targetY = row * PIECE_SIZE;
+                
+                piece.style.backgroundPosition = `-${targetX}px -${targetY}px`;
+                
+                let startX = Math.random() * (window.innerWidth - PIECE_SIZE);
+                let startY = (uiBoxRect.bottom + 40) + Math.random() * (window.innerHeight - uiBoxRect.bottom - PIECE_SIZE - 40);
+                
+                const rect = container.getBoundingClientRect();
+                piece.style.left = `${startX - rect.left}px`;
+                piece.style.top = `${startY - rect.top}px`;
+
+                const pieceObj = {
+                    el: piece,
+                    targetX: targetX,
+                    targetY: targetY,
+                    isSnapped: false
+                };
+
+                addDragListeners(pieceObj);
+                container.appendChild(piece);
+                pieces.push(pieceObj);
+            }
+        }
+
+        function addDragListeners(pieceObj) {
+            let offsetX, offsetY;
+
+            const onMouseDown = (e) => {
+                if (pieceObj.isSnapped) return;
+                if (!gameActive) {
+                    gameActive = true;
+                    startTimer();
+                }
+
+                pieceObj.el.style.zIndex = 1000;
+                const rect = pieceObj.el.getBoundingClientRect();
+                const clientX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
+                const clientY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
+
+                offsetX = clientX - rect.left;
+                offsetY = clientY - rect.top;
+
+                document.addEventListener('mousemove', onMouseMove);
+                document.addEventListener('mouseup', onMouseUp);
+                document.addEventListener('touchmove', onMouseMove, {passive: false});
+                document.addEventListener('touchend', onMouseUp);
+            };
+
+            const onMouseMove = (e) => {
+                e.preventDefault();
+                const containerRect = container.getBoundingClientRect();
+                const clientX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
+                const clientY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
+
+                pieceObj.el.style.left = `${clientX - containerRect.left - offsetX}px`;
+                pieceObj.el.style.top = `${clientY - containerRect.top - offsetY}px`;
+            };
+
+            const onMouseUp = () => {
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+                document.removeEventListener('touchmove', onMouseMove);
+                document.removeEventListener('touchend', onMouseUp);
+                checkSnap(pieceObj);
+            };
+
+            pieceObj.el.addEventListener('mousedown', onMouseDown);
+            pieceObj.el.addEventListener('touchstart', onMouseDown, {passive: false});
+        }
+
+        function checkSnap(pieceObj) {
+            const currentX = parseInt(pieceObj.el.style.left);
+            const currentY = parseInt(pieceObj.el.style.top);
+
+            const dist = Math.sqrt(
+                Math.pow(currentX - pieceObj.targetX, 2) + 
+                Math.pow(currentY - pieceObj.targetY, 2)
+            );
+
+            if (dist < SNAP_THRESHOLD) {
+                pieceObj.el.style.left = `${pieceObj.targetX}px`;
+                pieceObj.el.style.top = `${pieceObj.targetY}px`;
+                pieceObj.el.classList.add('snapped');
+                pieceObj.isSnapped = true;
+                pieceObj.el.style.zIndex = 1;
+                checkWin();
+            } else {
+                pieceObj.el.style.zIndex = 10;
+            }
+        }
+
+        function checkWin() {
+            if (pieces.every(p => p.isSnapped)) {
+                stopTimer();
+                statusText.innerText = "Mastered!";
+                statusText.style.color = "#d4af37";
+                againBtn.style.display = 'inline-block';
+                
+                pieces.forEach(p => {
+                    p.el.classList.add('win-state');
+                });
+                container.style.border = "none";
+            }
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
