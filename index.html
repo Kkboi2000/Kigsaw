@@ -294,7 +294,7 @@
         function checkWin() {
             if (pieces.every(p => p.isSnapped)) {
                 stopTimer();
-                statusText.innerText = "Mastered!";
+                statusText.innerText = "Completed!";
                 statusText.style.color = "#d4af37";
                 againBtn.style.display = 'inline-block';
                 
@@ -308,4 +308,5 @@
         window.onload = initGame;
     </script>
 </body>
+
 </html>
